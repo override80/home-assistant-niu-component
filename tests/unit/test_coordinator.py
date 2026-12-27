@@ -88,10 +88,81 @@ class CoordinatorTest(unittest.IsolatedAsyncioTestCase):
                 "track",
                 "battery",
                 "motor",
-                "track",
             ],
         )
         self.assertIs(coordinator.data, api)
+
+    def _all_groups_coordinator(self, api):
+        self.coordinator_module.REQUEST_SPACING = 0
+        coordinator = self.coordinator_module.NiuDataUpdateCoordinator(
+            FakeHass(),
+            None,
+            api,
+            {
+                self.const.SENSOR_TYPE_BAT,
+                self.const.SENSOR_TYPE_MOTO,
+                self.const.SENSOR_TYPE_OVERALL,
+                self.const.SENSOR_TYPE_TRACK,
+            },
+        )
+        coordinator._initialized = True
+        return coordinator
+
+    async def test_endpoints_take_turns_after_the_first_refresh(self) -> None:
+        """No cycle after the first one may send more than two requests."""
+        api = FakeApi()
+        coordinator = self._all_groups_coordinator(api)
+        await coordinator._async_update_data()
+
+        cycles = []
+        for _ in range(6):
+            api.calls.clear()
+            await coordinator._async_update_data()
+            cycles.append(api.calls[:])
+
+        self.assertEqual(
+            cycles,
+            [
+                ["battery", "motor"],
+                ["motor", "track"],
+                ["battery", "motor"],
+                ["motor", "overall"],
+                ["battery", "motor"],
+                ["motor"],
+            ],
+        )
+
+    async def test_failing_endpoint_is_asked_less_often_until_it_recovers(
+        self,
+    ) -> None:
+        """A broken endpoint backs off, up to the cap, then resumes."""
+        api_module = importlib.import_module("custom_components.niu.api")
+
+        class BrokenBattery(FakeApi):
+            broken = True
+
+            def updateBat(self) -> None:
+                super().updateBat()
+                if self.broken:
+                    raise api_module.NiuResponseError("status 1001")
+
+        api = BrokenBattery()
+        coordinator = self._all_groups_coordinator(api)
+
+        async def battery_cycles(count):
+            seen = []
+            for _ in range(count):
+                api.calls.clear()
+                number = coordinator._cycle
+                await coordinator._async_update_data()
+                if "battery" in api.calls:
+                    seen.append(number)
+            return seen
+
+        self.assertEqual(await battery_cycles(48), [0, 3, 7, 15, 27, 39])
+
+        api.broken = False
+        self.assertEqual(await battery_cycles(10), [51, 53, 55, 57])
 
     async def test_rate_limit_is_forwarded_as_coordinator_backoff(self) -> None:
         """A Retry-After header should control the next coordinator attempt."""

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 import logging
+import time
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -36,6 +37,17 @@ DEFAULT_RATE_LIMIT_BACKOFF = 300
 MIN_RATE_LIMIT_BACKOFF = 30
 MAX_RATE_LIMIT_BACKOFF = 3600
 
+# To go easy on NIU's cloud the endpoints are not all polled on every cycle: the
+# scooter one (position, speed, lock) is, and at most one of the others joins it,
+# taking turns in this order. With a 150 s cycle that means battery every
+# 5 minutes, track and totals every 15.
+ROTATION = ("battery", "track", "battery", "totals", "battery", None)
+# Pause between two requests, in seconds.
+REQUEST_SPACING = 2
+# A failing endpoint sits out 1, 3, 7... of its turns, but never longer than this
+# many cycles (30 minutes).
+MAX_FAILURE_PAUSE_CYCLES = 12
+
 
 def required_sensor_groups(sensors_selected: list[str]) -> set[str]:
     """Return the API data groups needed by the selected entities."""
@@ -67,6 +79,27 @@ class NiuDataUpdateCoordinator(DataUpdateCoordinator[NiuApi]):
         self.sensor_groups = frozenset(sensor_groups)
         self._initialized = False
         self._failed_groups: set[str] = set()
+        self._cycle = 0
+        self._failures: dict[str, int] = {}
+        self._paused_until: dict[str, int] = {}
+
+    def _is_due(self, name: str) -> bool:
+        """Say whether an endpoint should be requested in this cycle."""
+        # The first cycle fetches everything, so no entity starts out empty.
+        if self._cycle == 0:
+            return True
+        if name != "scooter" and ROTATION[(self._cycle - 1) % len(ROTATION)] != name:
+            return False
+        return self._cycle >= self._paused_until.get(name, 0)
+
+    def _pause_endpoint(self, name: str) -> None:
+        """Skip more and more turns of an endpoint that keeps failing."""
+        failures = self._failures.get(name, 0) + 1
+        self._failures[name] = failures
+        # The scooter endpoint has a turn every cycle, the others every 2 or 6.
+        turn = 1 if name == "scooter" else 2 if name == "battery" else len(ROTATION)
+        pause = min(turn * (2 ** min(failures - 1, 4)), MAX_FAILURE_PAUSE_CYCLES)
+        self._paused_until[name] = self._cycle + pause
 
     def _sync_update_data(self) -> NiuApi:
         """Initialize once, then update each required endpoint exactly once."""
@@ -91,9 +124,14 @@ class NiuDataUpdateCoordinator(DataUpdateCoordinator[NiuApi]):
             ("totals", {SENSOR_TYPE_OVERALL}, self.api.updateMotoInfo),
             ("track", {SENSOR_TYPE_TRACK}, self.api.updateTrackInfo),
         )
-        for name, groups, update in updates:
-            if not self.sensor_groups & groups:
-                continue
+        due = [
+            (name, update)
+            for name, groups, update in updates
+            if self.sensor_groups & groups and self._is_due(name)
+        ]
+        for index, (name, update) in enumerate(due):
+            if index:
+                time.sleep(REQUEST_SPACING)
             try:
                 update()
             except (NiuResponseError, NiuHttpError, NiuServerError) as err:
@@ -105,12 +143,16 @@ class NiuDataUpdateCoordinator(DataUpdateCoordinator[NiuApi]):
                 if name not in self._failed_groups:
                     _LOGGER.warning("NIU %s data update failed: %s", name, err)
                 self._failed_groups.add(name)
+                self._pause_endpoint(name)
             else:
                 attempted[name] = True
+                self._failures.pop(name, None)
+                self._paused_until.pop(name, None)
                 if name in self._failed_groups:
                     _LOGGER.info("NIU %s data update recovered", name)
                     self._failed_groups.discard(name)
 
+        self._cycle += 1
         if attempted and not any(attempted.values()) and first_error is not None:
             raise first_error
         return self.api
