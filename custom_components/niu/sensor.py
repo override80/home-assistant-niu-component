@@ -8,9 +8,11 @@ from .const import (
     CONF_AUTH,
     CONF_SENSORS,
     DOMAIN,
+    FIRMWARE_DEVICETYPES,
     SENSOR_TYPE_BAT,
     SENSOR_TYPE_BAT2,
     SENSOR_TYPE_DIST,
+    SENSOR_TYPE_FIRMWARE,
     SENSOR_TYPE_MOTO,
     SENSOR_TYPE_OVERALL,
     SENSOR_TYPE_POS,
@@ -89,11 +91,31 @@ class NiuSensor(NiuCoordinatorEntity, SensorEntity):
             return self._api.getDataOverall(self._data_field)
         if self._sensor_group == SENSOR_TYPE_TRACK:
             return self._api.getDataTrack(self._data_field)
+        if self._sensor_group == SENSOR_TYPE_FIRMWARE:
+            if self._data_field is None:
+                return "Update available" if self._api.hasFirmwareUpdate() else "Up to date"
+            return self._api.getDataFirmware(self._data_field, "soft_version")
         return None
 
     @property
     def extra_state_attributes(self) -> dict | None:
-        """Return diagnostic attributes for the connection sensor."""
+        """Return diagnostic attributes for the connection and firmware sensors."""
+        if self._sensor_group == SENSOR_TYPE_FIRMWARE:
+            if self._data_field is None:
+                return {
+                    f"{devicetype}_version": self._api.getDataFirmware(
+                        devicetype, "soft_version"
+                    )
+                    for devicetype in FIRMWARE_DEVICETYPES
+                }
+            return {
+                "has_new": self._api.getDataFirmware(self._data_field, "hasnew"),
+                "available_version": self._api.getDataFirmware(
+                    self._data_field, "version"
+                ),
+                "size": self._api.getDataFirmware(self._data_field, "size"),
+            }
+
         if self._sensor_group != SENSOR_TYPE_MOTO or self._data_field != "isConnected":
             return None
 

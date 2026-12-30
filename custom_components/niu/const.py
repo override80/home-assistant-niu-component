@@ -6,7 +6,7 @@ MOTOR_INDEX_API_URI = "/v5/scooter/motor_data/index_info"
 MOTOINFO_LIST_API_URI = "/v5/scooter/list"
 MOTOINFO_ALL_API_URI = "/v5/motor/overallTally"
 TRACK_LIST_API_URI = "/v5/track/list/v2"
-# FIRMWARE_BAS_URL = '/motorota/getfirmwareversion'
+FIRMWARE_CHECKUPDATE_API_URI = "/v5/ota/checkupdate"
 
 DOMAIN = "niu"
 CONF_USERNAME = "username"
@@ -25,6 +25,20 @@ SENSOR_TYPE_OVERALL = "TOTAL"
 SENSOR_TYPE_POS = "POSITION"
 # SENSOR_TYPE_SYSTEM = 'SYSTEM'
 SENSOR_TYPE_TRACK = "TRACK"
+SENSOR_TYPE_FIRMWARE = "FIRMWARE"
+
+# NIU's firmware devicetype codes, in the order checkupdate returns them.
+FIRMWARE_DEVICETYPES = (
+    "DB_MOUDLE",
+    "DB",
+    "FOC",
+    "BMS",
+    "BMS2",
+    "ECU_BT",
+    "ECU_EX_APP",
+    "ECU_EX_SYS",
+    "ROT",
+)
 
 AVAILABLE_SENSORS = [
     "BatteryChargeA",
@@ -56,6 +70,16 @@ AVAILABLE_SENSORS = [
     "LastTrackAverageSpeed",
     "LastTrackRidingtime",
     "LastTrackThumb",
+    "FirmwareDbModule",
+    "FirmwareDb",
+    "FirmwareFoc",
+    "FirmwareBms",
+    "FirmwareBms2",
+    "FirmwareEcuBt",
+    "FirmwareEcuExApp",
+    "FirmwareEcuExSys",
+    "FirmwareRot",
+    "FirmwareUpdateAvailable",
 ]
 SENSOR_TYPES = {
     "BatteryChargeA": [
@@ -261,6 +285,86 @@ SENSOR_TYPES = {
         SENSOR_TYPE_TRACK,
         "none",
         "mdi:map",
+    ],
+    "FirmwareDbModule": [
+        "firmware_db_module",
+        "",
+        "DB_MOUDLE",
+        SENSOR_TYPE_FIRMWARE,
+        "none",
+        "mdi:chip",
+    ],
+    "FirmwareDb": [
+        "firmware_db",
+        "",
+        "DB",
+        SENSOR_TYPE_FIRMWARE,
+        "none",
+        "mdi:chip",
+    ],
+    "FirmwareFoc": [
+        "firmware_foc",
+        "",
+        "FOC",
+        SENSOR_TYPE_FIRMWARE,
+        "none",
+        "mdi:chip",
+    ],
+    "FirmwareBms": [
+        "firmware_bms",
+        "",
+        "BMS",
+        SENSOR_TYPE_FIRMWARE,
+        "none",
+        "mdi:chip",
+    ],
+    "FirmwareBms2": [
+        "firmware_bms_2",
+        "",
+        "BMS2",
+        SENSOR_TYPE_FIRMWARE,
+        "none",
+        "mdi:chip",
+    ],
+    "FirmwareEcuBt": [
+        "firmware_ecu_bt",
+        "",
+        "ECU_BT",
+        SENSOR_TYPE_FIRMWARE,
+        "none",
+        "mdi:chip",
+    ],
+    "FirmwareEcuExApp": [
+        "firmware_ecu_ex_app",
+        "",
+        "ECU_EX_APP",
+        SENSOR_TYPE_FIRMWARE,
+        "none",
+        "mdi:chip",
+    ],
+    "FirmwareEcuExSys": [
+        "firmware_ecu_ex_sys",
+        "",
+        "ECU_EX_SYS",
+        SENSOR_TYPE_FIRMWARE,
+        "none",
+        "mdi:chip",
+    ],
+    "FirmwareRot": [
+        "firmware_rot",
+        "",
+        "ROT",
+        SENSOR_TYPE_FIRMWARE,
+        "none",
+        "mdi:chip",
+    ],
+    "FirmwareUpdateAvailable": [
+        "firmware_update_available",
+        "",
+        None,
+        SENSOR_TYPE_FIRMWARE,
+        "none",
+        "mdi:cloud-download-outline",
     ],
 }
 

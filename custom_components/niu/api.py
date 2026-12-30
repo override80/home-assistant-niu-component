@@ -10,6 +10,7 @@ import requests
 from .const import (
     ACCOUNT_BASE_URL,
     API_BASE_URL,
+    FIRMWARE_CHECKUPDATE_API_URI,
     LOGIN_URI,
     MOTOR_BATTERY_API_URI,
     MOTOR_INDEX_API_URI,
@@ -139,6 +140,7 @@ class NiuApi:
         self.dataMoto = None
         self.dataMotoInfo = None
         self.dataTrackInfo = None
+        self.dataFirmware = None
         self.sn = None
         self.sensor_prefix = ""
 
@@ -526,3 +528,41 @@ class NiuApi:
         result = self.post_info_track(TRACK_LIST_API_URI)
         if result is not None:
             self.dataTrackInfo = result
+
+    def get_firmware_info(self):
+        return self.post_info(FIRMWARE_CHECKUPDATE_API_URI)
+
+    def updateFirmware(self):
+        result = self.get_firmware_info()
+        if result is not None:
+            self.dataFirmware = result
+
+    def _firmware_item(self, devicetype: str) -> dict[str, Any] | None:
+        try:
+            items = self.dataFirmware["data"]["items"]
+        except (KeyError, TypeError):
+            return None
+        if not isinstance(items, list):
+            return None
+        for item in items:
+            if isinstance(item, dict) and item.get("devicetype") == devicetype:
+                return item
+        return None
+
+    def getDataFirmware(self, devicetype: str, id_field: str):
+        item = self._firmware_item(devicetype)
+        if item is None:
+            return None
+        value = item.get(id_field)
+        return None if value == "" else value
+
+    def hasFirmwareUpdate(self) -> bool:
+        try:
+            items = self.dataFirmware["data"]["items"]
+        except (KeyError, TypeError):
+            return False
+        if not isinstance(items, list):
+            return False
+        return any(
+            isinstance(item, dict) and item.get("hasnew") for item in items
+        )

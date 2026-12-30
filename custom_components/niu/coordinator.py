@@ -23,6 +23,7 @@ from .const import (
     SENSOR_TYPE_BAT,
     SENSOR_TYPE_BAT2,
     SENSOR_TYPE_DIST,
+    SENSOR_TYPE_FIRMWARE,
     SENSOR_TYPE_MOTO,
     SENSOR_TYPE_OVERALL,
     SENSOR_TYPE_POS,
@@ -47,6 +48,11 @@ REQUEST_SPACING = 2
 # A failing endpoint sits out 1, 3, 7... of its turns, but never longer than this
 # many cycles (30 minutes).
 MAX_FAILURE_PAUSE_CYCLES = 12
+
+# Firmware rarely changes, so it isn't worth a turn in ROTATION: checked on its
+# own clock instead, well clear of NIU's login rate limit.
+FIRMWARE_CHECK_INTERVAL = 12 * 60 * 60
+FIRMWARE_RETRY_BACKOFF = 60 * 60
 
 
 def required_sensor_groups(sensors_selected: list[str]) -> set[str]:
@@ -82,6 +88,7 @@ class NiuDataUpdateCoordinator(DataUpdateCoordinator[NiuApi]):
         self._cycle = 0
         self._failures: dict[str, int] = {}
         self._paused_until: dict[str, int] = {}
+        self._firmware_next_check: float = 0.0
 
     def _is_due(self, name: str) -> bool:
         """Say whether an endpoint should be requested in this cycle."""
@@ -151,6 +158,19 @@ class NiuDataUpdateCoordinator(DataUpdateCoordinator[NiuApi]):
                 if name in self._failed_groups:
                     _LOGGER.info("NIU %s data update recovered", name)
                     self._failed_groups.discard(name)
+
+        if SENSOR_TYPE_FIRMWARE in self.sensor_groups and time.monotonic() >= (
+            self._firmware_next_check
+        ):
+            if due:
+                time.sleep(REQUEST_SPACING)
+            try:
+                self.api.updateFirmware()
+            except (NiuResponseError, NiuHttpError, NiuServerError) as err:
+                _LOGGER.warning("NIU firmware data update failed: %s", err)
+                self._firmware_next_check = time.monotonic() + FIRMWARE_RETRY_BACKOFF
+            else:
+                self._firmware_next_check = time.monotonic() + FIRMWARE_CHECK_INTERVAL
 
         self._cycle += 1
         if attempted and not any(attempted.values()) and first_error is not None:
